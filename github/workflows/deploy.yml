@@ -1,0 +1,51 @@
+name: CI Deploy to Cloudflare Workers
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 'latest'
+
+      - name: Install dependencies (bun)
+        run: bun install --frozen-lockfile
+
+      - name: Build (bun)
+        run: bun run build
+
+      - name: Install wrangler
+        run: npm install -g wrangler@latest
+      - name: Create wrangler.toml from secrets
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cat > wrangler.toml <<'EOF'
+          name = "reserve-direct-4"
+          compatibility_date = "2026-05-29"
+          main = "@tanstack/react-start/server-entry"
+          compatibility_flags = ["nodejs_compat"]
+          account_id = "${CF_ACCOUNT_ID}"
+          EOF
+
+      - name: Deploy to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          # Show whoami for debugging if creds are wrong
+          wrangler whoami || true
+          # Non-interactive deploy using created wrangler.toml
+          wrangler deploy --env production --verbose
